@@ -1,0 +1,66 @@
+name: Deploy GIA demo to GitHub Pages
+
+# gia プロジェクトを masa360/demo-line-project に push すると、
+# GitHub Actions が自動でビルドして
+# https://masa360.github.io/demo-line-project/ に静的公開する。
+#
+# ※ UIデモのみ。予約送信（GAS連携）・LINEログインは動きません（仕様）。
+#   本番の動く流れは見本（reserve-liff ルート等）で見せる。
+#
+# 将来 demo-line-project に他店も入れてフォルダで見せ分けたくなったら、
+# 下の NEXT_PUBLIC_BASE_PATH を /demo-line-project/gia 等に変える。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {} # 手動実行も可
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # 公開URL: https://masa360.github.io/demo-line-project/
+      # （今は gia だけなのでリポジトリ直下に出す。将来フォルダ分割するなら /demo-line-project/gia 等に変更）
+      NEXT_PUBLIC_BASE_PATH: /demo-line-project
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Remove API route (静的書き出しと両立しないため・デモはUIのみ)
+        run: rm -rf app/api
+
+      - name: Build (static export)
+        run: npm run build
+
+      - name: Add .nojekyll (Next.js の _next フォルダを Pages に無視させない)
+        run: touch out/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
